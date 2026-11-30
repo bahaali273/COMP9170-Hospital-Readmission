@@ -44,7 +44,7 @@ Live app: https://hospital-readmission-9170.streamlit.app/
   (UCI base rate) to 0.25-0.26 at CIHI medical-patient base rates (about 4 patients flagged per true readmission,
   versus about 6).
 
-## Scope of generalization (please read before citing any number)
+## Scope of generalization to Canadian benchmarks
 
 **What these results support**
 - Relative comparison of five model families on one well-defined cohort.
