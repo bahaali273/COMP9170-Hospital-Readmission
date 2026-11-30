@@ -1,0 +1,272 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%  Draft paper in the Canadian AI 2025 template
+%  Search for "TODO" (shown in red in the PDF) to find everything that still needs input.
+%
+%  TODO checklist (also shown in the text):
+%   - confirm page limit / double-blind rules, and the author block
+%   - tuning + cross-validation procedure, imbalance experiments (RQ2)
+%   - bootstrap CIs for ALL models, SHAP across models (RQ4)
+%   - MLP / GraphSAGE details, preprocessing encoding details
+%   - related work (find and VERIFY references before citing)
+%   - reconcile RF PR-AUC: 0.1568 (Table 2) vs 0.1558 (calibration run, Table 3)
+%   - author contributions, acknowledgements
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[10pt]{cai}
+\usepackage{xcolor}
+\newcommand{\TODO}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\begin{document}
+% Editorial staff will replace the following values:
+\def\conferenceyear{2025}
+\volumeheader{38}{0}%{00.000}
+\begin{center}
+
+\title{Predicting 30-Day Hospital Readmission with Explainable Machine Learning: Model Comparison, Probability Calibration, and a Canadian Benchmark}
+\maketitle
+
+\thispagestyle{empty}
+
+% DOUBLE-BLIND: for blind review replace the names below with the template's placeholders.
+\begin{tabular}{c}
+Bahaa Al-Juboori\upstairs{\affilone,*}, Shaaz E.\ Jahan\upstairs{\affilone}, Jason Fakidis\upstairs{\affilone}
+\\[0.25ex]
+{\small \upstairs{\affilone} British Columbia Institute of Technology, Burnaby, BC, Canada} \\
+\end{tabular}
+
+\emails{
+  \upstairs{*}\TODO{corresponding author email}
+}
+\vspace*{0.2in}
+\end{center}
+
+\begin{abstract}
+Hospital readmissions strain health systems, and risk models are often compared by headline discrimination scores alone. Using the UCI Diabetes 130-US Hospitals dataset (69{,}970 first encounters after cleaning, 8.97\% readmitted within 30 days in the test set), we compare logistic regression, random forest, XGBoost, a regularized multilayer perceptron and a patient-similarity graph network under one patient-disjoint protocol with validation-selected thresholds. All models perform modestly (test PR-AUC 0.142--0.158, ROC-AUC 0.61--0.65), \TODO{state whether bootstrap intervals separate the models}. We then show that the random forest's raw probabilities are unreliable as risk estimates, averaging 26.5\% against an observed rate of 9.0\%, and that sigmoid calibration reduces the Brier score from 0.113 to 0.080 and the expected calibration error from 0.176 to 0.005 without changing ranking. Finally, we use Canadian Institute for Health Information (CIHI) readmission statistics as an aggregate benchmark and a base-rate scenario analysis, showing that the same classifier would flag about 5.9 patients per true readmission at the UCI base rate and about 3.8 at a Fraser Health medical-patient rate. \TODO{one sentence on explainability findings once the cross-model SHAP analysis is done.}
+\end{abstract}
+
+\begin{keywords}{Keywords:}
+hospital readmission, calibration, explainable machine learning, class imbalance, diabetes, health data
+\end{keywords}
+\copyrightnotice
+
+\section{Introduction}
+
+Thirty-day hospital readmission is widely used as a quality indicator and as a target for discharge planning and follow-up programs. Machine-learning models can rank patients by readmission risk, but comparisons in the literature are often hard to interpret: different cohorts, different treatment of class imbalance, thresholds tuned on test data, and probabilities used as risks without checking calibration. \TODO{one or two sentences of motivation with citations to verified studies.}
+
+We study 30-day readmission on a public dataset of diabetic hospital encounters and ask five questions:
+\begin{enumerate}[leftmargin=*,itemsep=0pt]
+\item[\textbf{RQ1}] How do logistic regression, random forest, XGBoost and a multilayer perceptron compare when cohort, evaluation rows and predictors are identical and thresholds are chosen on validation data only?
+\item[\textbf{RQ2}] How much of the difference between models comes from the imbalance-handling strategy rather than the algorithm?
+\item[\textbf{RQ3}] Are predicted probabilities reliable, and does post-hoc calibration improve them without harming ranking?
+\item[\textbf{RQ4}] Are SHAP explanations consistent across models, and what does this imply for the performance--interpretability trade-off?
+\item[\textbf{RQ5}] How would the classifier's operating characteristics change at Canadian readmission base rates, and how do the dataset's definitions relate to those of national benchmarks?
+\end{enumerate}
+\TODO{confirm the final wording of RQ1--RQ5 with the team.}
+
+\textbf{Contributions.} (i) A documented, leakage-controlled pipeline and cohort definition; (ii) a like-for-like comparison of five model families with uncertainty estimates; (iii) a calibration analysis showing that the class-weighted random forest's raw scores overstate risk by a factor of about three and that sigmoid calibration fixes this without changing the ranking; (iv) a CIHI-based benchmark and base-rate scenario analysis that clarifies how precision depends on the population.
+
+\section{Related Work}
+
+Strack et al.~\cite{strack2014impact} introduced the dataset used here and studied the association between HbA1c measurement and readmission among diabetic patients. Class imbalance is commonly addressed with resampling such as SMOTE~\cite{chawla2002smote} or class weighting, and model predictions are commonly explained with SHAP~\cite{lundberg2017unified}.
+
+\TODO{Related work needs depth (instructor feedback). Cover: (a) systematic reviews of readmission-risk models and their typical discrimination (c-statistics); (b) studies comparing machine learning with logistic regression on readmission, including this dataset; (c) work on calibration of clinical prediction models; (d) methodological limitations of earlier comparisons (leakage across repeated encounters, test-set threshold tuning, no calibration, no uncertainty). For each, state what it found, its limits, and how it informs this study. Find and VERIFY every reference before adding it to references.bib; candidates to check: Kansagara et al.\ 2011 (JAMA review of readmission risk models), Mahmoudi et al.\ 2020 (BMJ review of EMR-based readmission models), Christodoulou et al.\ 2019 (J.\ Clin.\ Epidemiol., machine learning vs logistic regression).}
+
+\section{Data and Cohort}
+
+\subsection{Dataset and outcome}
+We use the Diabetes 130-US Hospitals dataset~\cite{uci2014diabetes,strack2014impact}: 101{,}766 hospital encounters of diabetic patients from 130 US hospitals between 1999 and 2008, with 50 attributes. The binary target is $y=1$ if the dataset's \texttt{readmitted} field equals ``$<$30'' (readmission within 30 days of discharge) and $y=0$ otherwise (``$>$30'' or no readmission). This is an all-cause outcome as recorded in the dataset; it does not distinguish planned from unplanned readmissions or diabetes-related from other causes, and we do not interpret it as either.
+
+\subsection{Analysis population}
+Table~\ref{tab:cohort} lists each cleaning step. We drop three encounters with missing or invalid gender, keep one encounter per patient (the first, ordering by encounter identifier), and exclude encounters ending in death or hospice (discharge disposition codes 11, 13, 14, 19, 20, 21), since these patients cannot, or can rarely, be readmitted; this follows Strack et al.~\cite{strack2014impact}. Transfers to other facilities are retained as a category. \TODO{justify retaining transfers.}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrr}
+\toprule
+\textbf{Step} & \textbf{Encounters remaining} & \textbf{\% of raw} \\
+\midrule
+Raw data & 101{,}766 & 100.0 \\
+Drop missing/invalid gender & 101{,}763 & 100.0 \\
+First encounter per patient & 71{,}515 & 70.3 \\
+Drop death/hospice discharges & 69{,}970 & 68.8 \\
+\bottomrule
+\end{tabular}
+\vspace{0.2cm}
+\caption{Cohort construction. After the last step each patient appears exactly once.}
+\label{tab:cohort}
+\end{table}
+
+\textbf{Effect of the one-encounter rule.} The dataset has no dates, so ``first'' assumes that a lower encounter identifier is an earlier encounter; this is not verifiable. Keeping one encounter per patient prevents the same patient from appearing in more than one partition, but it removes about 30\% of encounters, including later encounters of frequently admitted patients, and removes their readmission labels. Our results therefore describe each patient's first observed encounter and may not transfer to the full stream of admissions. \TODO{optional sensitivity check: random instead of first encounter, several seeds.}
+
+\textbf{Prediction time.} Predictions are made at hospital discharge, using information recorded for the index encounter (demographics, length of stay, counts of prior visits, diagnoses, medications and discharge disposition). \TODO{team to confirm this definition and that no feature is recorded after discharge.}
+
+\subsection{Features and preprocessing}
+Weight is about 97\% missing and is replaced by an indicator of whether it was recorded. Missing race, payer code and medical specialty become an ``Unknown'' category; laboratory fields recorded as ``None'' become ``Not measured'', since ordering a test is itself informative. Age bands are converted to midpoints, ICD-9 diagnosis codes are grouped into clinical categories (for example diabetes, circulatory, respiratory, digestive), admission type, discharge disposition and admission source are grouped, and medication columns are summarized by counts (number of active drugs, number of dose changes) alongside individual agents. Constant columns are dropped. The resulting model matrix has 133 numeric features. \TODO{state encoding and scaling, and that all fitting of imputers, encoders and scalers is done on training data only.}
+
+\subsection{Partitions}
+The 69{,}970 encounters are split 80/20 (stratified on the outcome, seed 42) into 55{,}976 training and 13{,}994 test encounters; the test prevalence is 8.97\%. A further 20\% of the training set (11{,}196 encounters, stratified, seed 42) is held out for validation, leaving 44{,}780 for fitting. Because each patient appears once, no patient appears in more than one partition. Hyperparameters, classification thresholds and calibrators are chosen using validation data only; the test set is used once, after these choices are fixed. \TODO{check that every model used this identical validation split.}
+
+\section{Methods}
+
+\subsection{Models}
+We compare logistic regression, a random forest (500 trees), XGBoost and a regularized multilayer perceptron; a patient-similarity GraphSAGE model is reported as an additional experiment. \TODO{MLP architecture and regularization; GraphSAGE graph construction; software versions.} All models use the same cohort, the same evaluation rows and the same predictors.
+
+\subsection{Imbalance handling and tuning}
+In the primary comparison, logistic regression and the random forest use class weighting and XGBoost uses its positive-class weight \TODO{confirm in notebooks 02 and 04; state what the MLP and GraphSAGE use}. Because this ties the imbalance strategy to the algorithm, RQ2 compares strategies (none, class weights, SMOTE applied within training folds only) separately for each algorithm. \TODO{describe the hyperparameter search space and the cross-validation procedure for each model, and report the RQ2 experiment; the notebooks reviewed so far show fixed settings and a single validation split.}
+
+\subsection{Thresholds and metrics}
+The primary metric is PR-AUC (average precision), because the positive class is rare (about 9\%) and a model with no skill has PR-AUC equal to the prevalence. We also report ROC-AUC, precision, recall and F1 at a classification threshold chosen on validation data, and quantify uncertainty with a paired bootstrap over test patients. \TODO{state the rule used to choose each model's threshold (the calibration analysis in Section~\ref{sec:cal} maximizes F1 on validation).}
+
+\subsection{Calibration}
+\label{sec:calmethods}
+We calibrate the trained random forest with sigmoid (Platt) scaling and with isotonic regression using scikit-learn's \texttt{CalibratedClassifierCV}. The forest is kept fixed and calibrators are fitted on the validation split only. Because calibration changes the scale of the scores, the threshold is re-selected on validation for each variant (F1-optimal; for calibrated variants from out-of-fold validation scores). We report Brier score, log loss, expected calibration error (ECE, ten equal-frequency bins), calibration intercept and slope (ideal values 0 and 1), PR-AUC, ROC-AUC, precision and recall, and 95\% intervals for differences from the baseline using a paired bootstrap of 1{,}000 resamples of the test set. We do not assume that calibration helps; differences are interpreted only where intervals exclude zero.
+
+\subsection{Explainability}
+\TODO{specify which models are explained (at least logistic regression, random forest, XGBoost), which SHAP explainer is used for each, the global summaries (mean absolute SHAP, beeswarm) and the individual examples (a true positive, a false positive, a false negative), and how agreement across models is measured (for example rank correlation of feature importance and top-$k$ overlap).}
+
+\subsection{CIHI benchmark and base-rate scenario}
+\label{sec:cihimethods}
+CIHI publishes risk-adjusted rates of urgent readmission within 30 days of discharge by fiscal year~\cite{cihi_all,cihi_medical}, defined for obstetric, pediatric, surgical and medical episodes of care and reported nationally, by province, by health region and by facility. The rate is the ratio of observed to expected readmissions multiplied by the Canadian average, with expected counts from a logistic regression. We use the ``All Patients'' and ``Medical Patients'' tables for Canada, British Columbia and Fraser Health, fiscal years 2015--2016 to 2025--2026. The public tables contain no values by age group or sex, so no demographic comparison is possible.
+
+CIHI data are aggregate and measure a different outcome from ours (Table~\ref{tab:defs}), so we use them only as a benchmark and for a scenario analysis, not for validation. For a classifier with sensitivity $s$ and specificity $c$ at a fixed threshold, precision at base rate $p$ is
+\begin{equation}
+\mathrm{PPV}(p)=\frac{s\,p}{s\,p+(1-c)(1-p)},
+\end{equation}
+and the number of patients flagged per true readmission is $1/\mathrm{PPV}(p)$. We take $s$ and $c$ from the test-set confusion matrix of the sigmoid-calibrated forest, with bootstrap intervals, and assume that both stay constant as $p$ changes (a label-shift assumption that we cannot verify).
+
+\section{Results}
+
+\subsection{Model comparison (RQ1)}
+Table~\ref{tab:models} shows test-set results. All five models are close: PR-AUC ranges from 0.142 to 0.158 against a no-skill value of 0.090, and ROC-AUC from 0.61 to 0.65. The regularized MLP has the highest PR-AUC (0.158), the random forest the highest ROC-AUC (0.648) and XGBoost the highest F1 (0.234), but the differences between the top three models are in the third decimal. \TODO{add 95\% bootstrap intervals for every model and paired differences, then state which differences, if any, are distinguishable from zero.}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Model} & \textbf{Thr.} & \textbf{PR-AUC} & \textbf{ROC-AUC} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} \\
+\midrule
+Regularized MLP & 0.56 & 0.1579 & 0.6416 & 0.1597 & 0.4072 & 0.2294 \\
+Random forest & 0.33 & 0.1568 & 0.6477 & 0.1583 & 0.4064 & 0.2278 \\
+XGBoost & 0.52 & 0.1567 & 0.6420 & 0.1566 & 0.4598 & 0.2337 \\
+Logistic regression & 0.54 & 0.1493 & 0.6354 & 0.1462 & 0.4494 & 0.2207 \\
+GraphSAGE & 0.53 & 0.1423 & 0.6114 & 0.1287 & 0.4375 & 0.1989 \\
+\bottomrule
+\end{tabular}
+\vspace{0.2cm}
+\caption{Held-out test results ($n=13{,}994$, prevalence 8.97\%). Thresholds were chosen on validation data. \TODO{add 95\% CI column.}}
+\label{tab:models}
+\end{table}
+
+\subsection{Imbalance handling (RQ2)}
+\TODO{results of the imbalance-strategy comparison for each algorithm (none, class weights, SMOTE within training folds), with intervals, and a statement of how much of the between-model difference it explains.}
+
+\subsection{Probability calibration (RQ3)}
+\label{sec:cal}
+The raw random forest probabilities are far from the observed frequencies (Figure~\ref{fig:rel}): the mean predicted risk is 0.265 against an observed rate of 0.090, and in the highest-risk decile the model predicts about 47\% while about 21\% are readmitted. A plausible cause is the class weighting used in training, which shifts scores away from the true prevalence; we have not tested this directly. \TODO{optional check: compare with an unweighted forest.}
+
+Both calibrators remove this bias (Table~\ref{tab:cal}). Relative to the raw forest, sigmoid calibration lowers the Brier score by 0.034 (95\% CI 0.032--0.036), log loss by 0.103 (0.096--0.109) and ECE by 0.168 (0.161--0.174); isotonic regression gives similar gains (Brier $-0.034$, log loss $-0.100$, ECE $-0.165$). Sigmoid calibration is a monotone transformation, so ROC-AUC and PR-AUC are unchanged; isotonic regression introduces ties and lowers PR-AUC slightly (by 0.006; 95\% CI 0.004--0.008). Precision at the re-selected thresholds does not change significantly, and recall falls by about 0.5--0.6 percentage points for both calibrators (intervals exclude zero). Isotonic regression also has a calibration slope of 0.83, suggesting mild overfitting on the validation set of 11{,}196 patients; sigmoid calibration (slope 1.02) is therefore our preferred choice. Calibration does not improve discrimination: ROC-AUC remains about 0.645.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figs/reliability_diagram_paper.png}
+  \caption{Reliability diagram on the test set (equal-frequency bins). The inset magnifies the 0--25\% range, where most patients lie.}
+  \label{fig:rel}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lccc}
+\toprule
+ & \textbf{Raw RF} & \textbf{Sigmoid} & \textbf{Isotonic} \\
+\midrule
+Brier score & 0.1134 & 0.0796 & 0.0796 \\
+Log loss & 0.3928 & 0.2904 & 0.2930 \\
+ECE & 0.1756 & 0.0054 & 0.0109 \\
+Mean predicted risk (observed 0.0897) & 0.2653 & 0.0888 & 0.0890 \\
+Calibration intercept & $-1.35$ & 0.05 & $-0.37$ \\
+Calibration slope & 1.00 & 1.02 & 0.83 \\
+PR-AUC & 0.1558 & 0.1558 & 0.1502 \\
+ROC-AUC & 0.6455 & 0.6455 & 0.6442 \\
+Threshold (validation, F1) & 0.340 & 0.113 & 0.123 \\
+Precision & 0.167 & 0.168 & 0.167 \\
+Recall & 0.378 & 0.372 & 0.374 \\
+\bottomrule
+\end{tabular}
+\vspace{0.2cm}
+\caption{Random forest before and after calibration (test set). \TODO{the raw RF PR-AUC here (0.1558) differs from Table~\ref{tab:models} (0.1568); this is probably a scikit-learn version effect when loading the saved model. Re-run with the version used for training and update both tables.}}
+\label{tab:cal}
+\end{table}
+
+\subsection{Explainability (RQ4)}
+\TODO{global SHAP summaries for each explained model, a figure of the top features across models, agreement statistics, three individual examples, and a short discussion. State clearly that SHAP values describe the model, not causal effects or clinical usefulness.}
+
+\subsection{Canadian benchmark and base-rate scenario (RQ5)}
+Table~\ref{tab:cihi} summarizes the CIHI rates. Nationally, the all-patient rate is stable at 9.0--9.7\% over eleven fiscal years and the medical-patient rate at 13.6--14.2\%. British Columbia is higher by about 0.5--0.8 points (all patients) and 0.7--1.4 points (medical patients), and Fraser Health lies close to the provincial rate (above Canada, and since 2022--2023 at or slightly below British Columbia). The public table gives no confidence intervals for these rates, so we do not interpret the small regional differences. The UCI test prevalence (8.97\%) is close to the national all-patient rate, but we regard this as coincidental: the outcomes, populations, years and adjustments differ (Table~\ref{tab:defs}), and the medical-patient rate, arguably the closer population for diabetes admissions, is about 14\%.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llcc}
+\toprule
+\textbf{Group} & \textbf{Place} & \textbf{2024--25} & \textbf{Range 2015--26} \\
+\midrule
+All patients & Canada & 9.4 & 9.0--9.7 \\
+All patients & British Columbia & 10.0 & 9.7--10.4 \\
+All patients & Fraser Health & 9.9 & 9.6--10.4 \\
+Medical patients & Canada & 13.9 & 13.6--14.2 \\
+Medical patients & British Columbia & 15.0 & 14.7--15.5 \\
+Medical patients & Fraser Health & 14.8 & 14.3--15.8 \\
+\bottomrule
+\end{tabular}
+\vspace{0.2cm}
+\caption{CIHI risk-adjusted rates of urgent readmission within 30 days (\% of discharges)~\cite{cihi_all,cihi_medical}.}
+\label{tab:cihi}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{p{0.9in}p{2.1in}p{2.1in}}
+\toprule
+ & \textbf{UCI dataset (this study)} & \textbf{CIHI indicator} \\
+\midrule
+Outcome & Readmission within 30 days, all cause, as recorded & Urgent readmission within 30 days \\
+Unit & Encounter (first per patient) & Episode of care \\
+Population & Diabetic patients, 130 US hospitals & All, or medical, patients in Canadian hospitals \\
+Years & 1999--2008 & Fiscal 2015--2016 to 2025--2026 \\
+Adjustment & None & Risk-adjusted (observed/expected $\times$ Canadian average) \\
+Level & Patient & Aggregate (national, provincial, region, facility) \\
+\bottomrule
+\end{tabular}
+\vspace{0.2cm}
+\caption{Why the UCI and CIHI rates are not directly comparable.}
+\label{tab:defs}
+\end{table}
+
+Applying the scenario analysis to the sigmoid-calibrated forest at its validation-selected threshold (sensitivity 0.372, 95\% CI 0.345--0.399; specificity 0.819, 95\% CI 0.812--0.825), precision rises with the base rate (Figure~\ref{fig:ppv}): 16.8\% at the UCI rate, 17.6\% at the national all-patient rate, 24.9\% at the national medical-patient rate and 26.3\% at the Fraser Health medical-patient rate, corresponding to 5.9, 5.7, 4.0 and 3.8 flagged patients per true readmission. About 20\% of discharges are flagged in every scenario. The model itself is unchanged; only the population differs. This is an illustration, not a prediction: it assumes constant sensitivity and specificity, and CIHI measures a different outcome.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\linewidth]{figs/precision_vs_base_rate.png}
+  \caption{Precision and patients flagged per true readmission as a function of the base readmission rate, for the sigmoid-calibrated random forest at a fixed threshold. Markers show the UCI test rate and CIHI 2024--25 rates. The band is a 95\% bootstrap interval on sensitivity and specificity only.}
+  \label{fig:ppv}
+\end{figure}
+
+\section{Discussion and Limitations}
+\TODO{discussion of RQ1--RQ5 findings together once the missing experiments are complete.} Three points already stand out. First, discrimination is modest and similar across algorithms, consistent with the idea that the information in these administrative variables, not the model family, limits performance. Second, probabilities from class-weighted models should not be reported as risks without calibration; calibration is cheap and removes the bias. Third, reported precision is specific to a population's base rate, which matters for any deployment outside the data's origin.
+
+\textbf{Limitations.} The data are historical (1999--2008) and from US hospitals, so we cannot claim applicability to Canadian hospitals today. The cohort keeps only each patient's first observed encounter, using an unverified ordering. The outcome is all-cause readmission within the dataset, not unplanned or diabetes-specific readmission. Calibration was assessed on one validation split of the same data. The CIHI comparison is aggregate, risk-adjusted and for a different outcome, and its scenario analysis assumes constant sensitivity and specificity. No claim is made that the models are suitable for clinical decision support. \TODO{add limitations of the explainability analysis and of the tuning procedure.}
+
+\section{Conclusion}
+\TODO{short conclusion once results are final.}
+
+\section*{Author Contributions}
+\TODO{one line per member. Known so far: calibration analysis and CIHI benchmark (Shaaz E.\ Jahan); data cleaning, baseline models, MLP, GraphSAGE, SHAP and the dashboard (team members to specify).}
+
+\section*{Data and Code Availability}
+The raw data are available from the UCI repository~\cite{uci2014diabetes} and are not redistributed. Code, notebooks, the trained random forest and result tables are in the project repository: \url{https://github.com/bahaali273/COMP9170-Hospital-Readmission}. CIHI data tables are available from CIHI~\cite{cihi_all,cihi_medical}.
+
+\section*{Acknowledgements}
+\TODO{acknowledgements, or leave blank for double-blind review.}
+
+% All references are stored in "references.bib" (loaded in cai.cls). Do not modify below this line.
+\printbibliography[heading=subbibintoc]
+
+\end{document}
