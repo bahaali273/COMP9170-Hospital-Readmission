@@ -127,16 +127,14 @@ st.info(
     "Do not upload identifiable patient information."
 )
 
-tab_compare, tab_predict, tab_methods, tab_presentation = st.tabs(
-    [
-        "Model Comparison",
-        "Readmission Prediction",
-        "Research & Methodology",
-        "Final Presentation",
-    ]
-)
+tab_methods, tab_compare, tab_calibration, tab_cihi, tab_predict = st.tabs([
+    "🏠 Overview", "📊 RQ1 · Models & SHAP", "🎯 RQ2 · Calibration",
+    "🇨🇦 RQ3 · CIHI", "🔍 Live Demo",
+])
 
 with tab_compare:
+    from research_story import rq1_evidence
+    rq1_evidence(ROOT)
     st.header("Held-Out Test Model Comparison")
     try:
         comparison = load_comparison()
@@ -283,6 +281,8 @@ with tab_predict:
 # -------------------------------------------
 
 with tab_predict:
+    from research_story import demo_intro
+    demo_intro()
     st.divider()
     st.header("Manual Patient Input")
     st.caption(
@@ -671,43 +671,16 @@ with tab_predict:
 
 
 with tab_methods:
-    st.header("Research & Methodology")
+    from research_story import overview
+    overview(ROOT)
 
-    st.markdown(
-        """
-**Research question.** How do traditional and advanced machine learning methods
-compare when predicting 30-day readmission following hospital encounters?
+with tab_calibration:
+    from research_story import calibration
+    calibration(ROOT)
 
-**Dataset.** UCI Diabetes 130-US Hospitals (1999–2008). After cleaning and retaining
-one encounter per patient, the project uses 69,970 records. The held-out test set
-has 13,994 records and approximately 8.97% positive labels.
-
-**Models evaluated.** Logistic Regression, Random Forest, XGBoost, regularized
-multilayer perceptron (MLP), and a patient-similarity GraphSAGE experiment.
-
-**Evaluation.** PR-AUC (primary comparison), ROC-AUC, precision, recall, and F1.
-Classification thresholds were selected on validation data and then applied to
-the held-out test set without test-based tuning.
-
-**Model deployed.** Random Forest, with 500 trees and a validation-selected
-classification threshold of 0.33. It is not necessarily the best performer on
-every metric; it is used here to demonstrate reproducible batch inference.
-
-**Limitations.** The dataset is historical, class-imbalanced, and does not prove
-deployment suitability at a new hospital. Model scores may not be calibrated.
-The manual input preprocessing path has not yet been independently validated
-against the original training pipeline. This prototype is not a clinical
-decision-support system.
-
-**Interpretability.** Global SHAP feature importance, beeswarm plots,
-and example patient-level waterfall explanations are included as research
-demonstrations. They are not causal or clinical conclusions.
-"""
-    )
-
-with tab_presentation:
-    from presentation_tab import render_presentation
-    render_presentation(ROOT, load_comparison)
+with tab_cihi:
+    from research_story import cihi
+    cihi(ROOT)
 
 
 
