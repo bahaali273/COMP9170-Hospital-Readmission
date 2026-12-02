@@ -134,26 +134,7 @@ tab_methods, tab_compare, tab_calibration, tab_cihi, tab_predict = st.tabs([
 
 with tab_compare:
     from research_story import rq1_evidence
-    rq1_evidence(ROOT)
-    st.header("Held-Out Test Model Comparison")
-    try:
-        comparison = load_comparison()
-        st.dataframe(comparison, hide_index=True, width="stretch")
-        st.subheader("Precision–Recall AUC (PR-AUC)")
-        st.bar_chart(comparison.set_index("Model")[["PR-AUC"]], horizontal=True)
-        st.caption(
-            "Five models evaluated on the held-out test split. NVIDIA Kumo-Tabular "
-            "is excluded because it used different development samples. "
-            "Observed score differences have not been established as statistically significant."
-        )
-        st.markdown(
-            "**Interpretation:** PR-AUC is especially informative because readmission "
-            "is uncommon (~8.97% of records). The regularized MLP had the highest "
-            "observed PR-AUC (0.1579); Random Forest had the highest ROC-AUC "
-            "(0.6477), and XGBoost the highest F1 (0.2337)."
-        )
-    except (OSError, ValueError) as exc:
-        st.error(f"Cannot display model comparison: {exc}")
+    rq1_evidence(ROOT, load_comparison)
 
 with tab_predict:
     st.header("Predict from Prepared Features")
@@ -224,58 +205,6 @@ with tab_predict:
             st.code(str(exc))
 
           
-    # -------------------------------------------
-    # SHAP Explainability Visualizations
-    # -------------------------------------------
-
-    st.divider()
-    st.header("SHAP Model Explainability")
-
-    st.write(
-        "SHAP explains how individual features contribute "
-        "to the Random Forest predictions. These are "
-        "model explanations, not causal or clinical conclusions."
-    )
-
-    shap_images = [
-        (
-            "Global SHAP Feature Importance",
-            "shap_importance.png",
-            "Mean absolute SHAP values across 100 test records."
-        ),
-        (
-            "SHAP Beeswarm",
-            "shap_beeswarm.png",
-            "Direction and magnitude of feature contributions "
-            "across the same 100 records."
-        ),
-        (
-            "Local SHAP — Example Patient",
-            "shap_waterfall_patient_1.png",
-            "Explanation of the first test record, "
-            "with predicted probability approximately 0.0983."
-        ),
-    ]
-
-    for title, filename, description in shap_images:
-        image_path = ROOT / "results" / filename
-
-        st.subheader(title)
-
-        if image_path.is_file():
-            st.image(str(image_path), width=650)
-            st.caption(description)
-        else:
-            st.warning(f"Missing SHAP image: {filename}")
-
-    st.info(
-        "SHAP plots are based on a fixed research sample. "
-        "The local waterfall explains the first test record, "
-        "not a newly uploaded patient."
-    )
-
-
-    
 # -------------------------------------------
 # Manual Patient Input — Research Demo
 # -------------------------------------------
